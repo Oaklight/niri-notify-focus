@@ -37,7 +37,7 @@ release-github:
 	git push origin main
 	git push origin v$(VERSION) 2>/dev/null || true
 	@echo "==> Computing sha256sum"
-	$(eval SHA256 := $(shell curl -sL https://github.com/Oaklight/niri-notify-focus/archive/v$(VERSION).tar.gz | sha256sum | cut -d' ' -f1))
+	$(eval SHA256 := $(shell curl -sL https://github.com/Oaklight/niri-notify-focus/archive/refs/tags/v$(VERSION).tar.gz | sha256sum | cut -d' ' -f1))
 	@echo "sha256: $(SHA256)"
 	@sed -i "s/sha256sums=.*/sha256sums=('$(SHA256)')/" PKGBUILD
 	@git add PKGBUILD
