@@ -6,7 +6,8 @@
 
 [中文](README_zh.md) | **English**
 
-Focus the source application window when you click a desktop notification in [niri](https://github.com/YaLTeR/niri).
+Focus the source application window when you click a desktop notification in
+[niri](https://github.com/YaLTeR/niri) or Umbriel.
 
 ## Problem
 
@@ -14,20 +15,20 @@ When running many instances of the same application — multiple terminal window
 
 ## Solution
 
-`niri-notify-focus` is a lightweight daemon that passively monitors D-Bus notification traffic, maps each notification back to its source window, and focuses that window when you click a notification action button. A brief size pulse highlights the target window so you can instantly spot it among identical-looking siblings.
+`niri-notify-focus` is a lightweight daemon that passively monitors D-Bus notification traffic, maps each notification back to its source window, and focuses that window when you click a notification action button. On niri, a brief size pulse highlights the target window. On Umbriel, the daemon focuses the window without changing its geometry.
 
 ## Features
 
 - **Precise window targeting** — maps notifications to source windows via D-Bus PID tracking and process tree walking, even when the notifying process is a child of the window process
 - **Works with any app** — terminals (kitty, alacritty, wezterm), browsers, IDEs — anything that sends desktop notifications
-- **Visual pulse feedback** — briefly pulses the window width and height then restores, so you can instantly identify it among similar windows (configurable: shrink, expand, or none)
-- **Non-blocking** — all niri IPC calls and timers run asynchronously via GLib, no jank or freezes
+- **Visual pulse feedback (niri only)** — briefly pulses the window width and height then restores, so you can instantly identify it among similar windows (configurable: shrink, expand, or none). Umbriel focuses without resizing.
+- **Non-blocking** — all compositor IPC calls and timers run asynchronously via GLib, no jank or freezes
 - **Resilient** — auto-reconnects on D-Bus errors, runs as a systemd user service with restart-on-failure
-- **Optional configuration** — works out of the box with sensible defaults; customize via a simple TOML file when needed
+- **Optional configuration** — works out of the box with sensible defaults; pulse settings apply only to niri and can be customized via a simple TOML file
 
 ## Requirements
 
-- [niri](https://github.com/YaLTeR/niri) (scrollable tiling Wayland compositor)
+- [niri](https://github.com/YaLTeR/niri) or Umbriel (supported Wayland compositors)
 - Python 3
 - [dbus-python](https://dbus.freedesktop.org/doc/dbus-python/)
 - [PyGObject](https://pygobject.gnome.org/) (GLib main loop integration)
@@ -70,7 +71,7 @@ Enable and start the systemd user service:
 systemctl --user enable --now niri-notify-focus
 ```
 
-That's it. Click any notification action button and the source window will be focused with a brief visual pulse.
+That's it. Click any notification action button and the source window will be focused, with a brief visual pulse on niri or without resizing on Umbriel.
 
 ### Configuration
 
@@ -79,6 +80,7 @@ Optionally create `~/.config/niri-notify-focus/config.toml` to customize behavio
 ```toml
 # Visual effect when focusing a window.
 # Options: "shrink" (inward pulse), "expand" (outward pulse), "none" (focus only)
+# Pulse settings apply only to niri; Umbriel focuses without resizing.
 effect = "shrink"
 
 # Pixels to shrink/expand during pulse animation.
@@ -95,7 +97,7 @@ Send a test notification with an action button:
 notify-send "Test" "Click the button to jump" --action="default=Go"
 ```
 
-Switch to a different workspace, then click the action button — you should be taken to the workspace and window that sent the notification, with a visible size pulse.
+Switch to a different workspace, then click the action button — you should be taken to the workspace and window that sent the notification, with a visible size pulse on niri.
 
 ### Debug mode
 
@@ -133,11 +135,18 @@ niri-notify-focus -d
 
 1. Uses D-Bus `BecomeMonitor` API to passively observe all notification traffic
 2. When a `Notify` method call arrives, resolves the sender PID via the `sender-pid` hint (set by libnotify) or falls back to `GetConnectionUnixProcessID`
-3. Walks up the process tree through `/proc/<pid>/status` (PPid field) to find the matching niri window — this handles cases where the notifying process is a child of the window process
+3. Walks up the process tree through `/proc/<pid>/status` (PPid field) to find the matching compositor window — this handles cases where the notifying process is a child of the window process
 4. Correlates the `Notify` call with its method return to map `notification_id → window_id`
-5. When the user clicks a notification action (`ActionInvoked` signal), focuses the mapped window and triggers a brief size pulse (width and height ±pixels, then restore) via `GLib.timeout_add` for non-blocking animation
+5. When the user clicks a notification action (`ActionInvoked` signal), focuses the mapped window. On niri it also triggers a brief size pulse (width and height ±pixels, then restore) via `GLib.timeout_add` for non-blocking animation; Umbriel focuses without resizing
 
 ## Compatibility
+
+### Compositors
+
+| Compositor | Status | Notes |
+|------------|--------|-------|
+| [niri](https://github.com/YaLTeR/niri) | Works | Size pulse available |
+| Umbriel | Works | Focus only; no size pulse |
 
 ### Notification daemons
 

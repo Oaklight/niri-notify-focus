@@ -1,5 +1,5 @@
 [Unit]
-Description=Focus source window on notification click (niri)
+Description=Focus source window on notification click
 After=graphical-session.target
 PartOf=graphical-session.target
 

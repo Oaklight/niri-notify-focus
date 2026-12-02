@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] - 2026-12-02
+
+### Added
+
+- Support Umbriel as an alternative Wayland compositor. Window lookup uses
+  `umbriel subscribe windows`; focus uses `umbriel msg window-focus`.
+
+### Changed
+
+- Detect niri or Umbriel at runtime. No configuration change is required.
+- Document swaync as a supported notification daemon alongside mako, dunst,
+  and DMS.
+
+### Fixed
+
+- Skip the niri-specific size pulse on Umbriel, so focus never changes window
+  geometry on compositors without matching resize actions.
+- Handle Umbriel's string window IDs consistently in logs and focus calls.
+
 ## [0.2.2] - 2026-11-10
 
 ### Fixed

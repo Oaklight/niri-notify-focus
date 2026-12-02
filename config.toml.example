@@ -1,5 +1,6 @@
 # Visual effect when focusing a window.
 # Options: "shrink" (inward pulse), "expand" (outward pulse), "none" (focus only)
+# Pulse settings apply only to niri; Umbriel focuses without resizing.
 effect = "shrink"
 
 # Pixels to shrink/expand during pulse animation.

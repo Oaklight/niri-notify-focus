@@ -9,7 +9,7 @@ Usage:
     niri-notify-focus        # run in foreground
     niri-notify-focus -d     # debug logging
 
-Requires: niri, python3, dbus-python, pygobject
+Requires: niri or umbriel, python3, dbus-python, pygobject
 """
 
 import json
@@ -30,6 +30,7 @@ LOG_FMT = "%(asctime)s %(levelname)s %(message)s"
 log = logging.getLogger("niri-notify-focus")
 
 MAX_ENTRIES = 200
+COMPOSITOR = None
 
 DEFAULTS = {
     "effect": "shrink",
@@ -62,8 +63,10 @@ def load_config():
     return cfg
 
 
-def get_niri_windows():
-    """Get all niri windows as a list of dicts."""
+def get_windows():
+    """Return normalized windows for whichever compositor is active."""
+    global COMPOSITOR
+
     try:
         result = subprocess.run(
             ["niri", "msg", "--json", "windows"],
@@ -71,9 +74,29 @@ def get_niri_windows():
             text=True,
             timeout=2,
         )
-        return json.loads(result.stdout)
+        windows = json.loads(result.stdout)
+        if isinstance(windows, list):
+            COMPOSITOR = "niri"
+            return windows
     except Exception:
-        return []
+        pass
+
+    try:
+        result = subprocess.run(
+            ["timeout", "2", "umbriel", "subscribe", "windows"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        payload = json.loads(result.stdout.splitlines()[0])
+        windows = payload.get("data", [])
+        if isinstance(windows, list):
+            COMPOSITOR = "umbriel"
+            return windows
+    except Exception:
+        pass
+
+    return []
 
 
 def get_ppid(pid):
@@ -93,8 +116,10 @@ def find_window_for_pid(sender_pid):
 
     Returns (window_id, window_title) or (None, None).
     """
-    windows = get_niri_windows()
-    window_pids = {w["pid"]: (w["id"], w.get("title", "")) for w in windows}
+    windows = get_windows()
+    window_pids = {
+        int(w["pid"]): (w["id"], w.get("title", "")) for w in windows if w.get("pid")
+    }
 
     current = sender_pid
     visited = set()
@@ -156,22 +181,27 @@ def _get_window_geometry(window_id):
 
 
 def _wait_for_window_id(window_id, timeout_s=1.0):
-    """Block (on a worker thread) until the given window is the focused one.
-
-    `focus-window` is issued asynchronously; a size action issued before
-    that lands would apply to the previously focused window instead.
-    """
+    """Block until the given window is focused."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
-            result = subprocess.run(
-                ["niri", "msg", "--json", "focused-window"],
-                capture_output=True,
-                text=True,
-                timeout=1,
-            )
-            if int(json.loads(result.stdout)["id"]) == window_id:
-                return True
+            if COMPOSITOR == "umbriel":
+                for window in get_windows():
+                    if (
+                        str(window.get("id")) == str(window_id)
+                        and window.get("focused")
+                        and window.get("visible")
+                    ):
+                        return True
+            else:
+                result = subprocess.run(
+                    ["niri", "msg", "--json", "focused-window"],
+                    capture_output=True,
+                    text=True,
+                    timeout=1,
+                )
+                if int(json.loads(result.stdout)["id"]) == window_id:
+                    return True
         except Exception:
             pass
         time.sleep(0.02)
@@ -250,7 +280,7 @@ def flash_and_focus_window(window_id, effect="shrink", pulse_px=50):
     """Focus window and optionally pulse its size as a visual cue.
 
     Args:
-        window_id: The niri window ID to focus.
+        window_id: The compositor window ID to focus.
         effect: "shrink" (inward pulse), "expand" (outward pulse), or "none".
         pulse_px: Pixels to offset during the pulse animation.
 
@@ -271,6 +301,23 @@ def flash_and_focus_window(window_id, effect="shrink", pulse_px=50):
     (tile size equals window size), because any size change clears that
     state and it has to be re-applied.
     """
+    if COMPOSITOR is None:
+        get_windows()
+
+    if COMPOSITOR == "umbriel":
+        try:
+            subprocess.run(
+                ["umbriel", "msg", "window-focus", str(window_id)],
+                capture_output=True,
+                timeout=2,
+            )
+            log.info("Focused window %s", window_id)
+        except Exception as e:
+            log.error("umbriel window-focus %s failed: %s", window_id, e)
+        if effect != "none":
+            log.debug("Size pulse unsupported on Umbriel; focusing only")
+        return
+
     _niri_action("focus-window", "--id", str(window_id))
     log.info("Focused window %d", window_id)
 
@@ -382,7 +429,7 @@ def run_monitor(cfg):
                 if window_id is not None:
                     pending[key] = (window_id, title)
                     log.debug(
-                        "Notify pid=%d -> window %d (%s)",
+                        "Notify pid=%d -> window %s (%s)",
                         sender_pid,
                         window_id,
                         title[:40],
@@ -398,7 +445,7 @@ def run_monitor(cfg):
                 if key in pending:
                     notif_to_window[notif_id] = pending.pop(key)
                     log.info(
-                        "Tracked notif %d -> window %d (%s)",
+                        "Tracked notif %d -> window %s (%s)",
                         notif_id,
                         notif_to_window[notif_id][0],
                         notif_to_window[notif_id][1][:40],
@@ -414,7 +461,7 @@ def run_monitor(cfg):
                 if notif_id in notif_to_window:
                     wid, title = notif_to_window[notif_id]
                     log.info(
-                        "ActionInvoked notif=%d action=%s -> focus window %d (%s)",
+                        "ActionInvoked notif=%d action=%s -> focus window %s (%s)",
                         notif_id,
                         action_key,
                         wid,
