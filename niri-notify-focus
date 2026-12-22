@@ -67,34 +67,35 @@ def get_windows():
     """Return normalized windows for whichever compositor is active."""
     global COMPOSITOR
 
-    try:
-        result = subprocess.run(
-            ["niri", "msg", "--json", "windows"],
-            capture_output=True,
-            text=True,
-            timeout=2,
-        )
-        windows = json.loads(result.stdout)
-        if isinstance(windows, list):
-            COMPOSITOR = "niri"
-            return windows
-    except Exception:
-        pass
+    if COMPOSITOR != "umbriel":
+        try:
+            result = subprocess.run(
+                ["niri", "msg", "--json", "windows"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            windows = json.loads(result.stdout)
+            if isinstance(windows, list):
+                COMPOSITOR = "niri"
+                return windows
+        except Exception:
+            pass
 
-    try:
-        result = subprocess.run(
-            ["timeout", "2", "umbriel", "subscribe", "windows"],
-            capture_output=True,
-            text=True,
-            timeout=3,
-        )
-        payload = json.loads(result.stdout.splitlines()[0])
-        windows = payload.get("data", [])
-        if isinstance(windows, list):
-            COMPOSITOR = "umbriel"
-            return windows
-    except Exception:
-        pass
+    if COMPOSITOR != "niri":
+        try:
+            result = subprocess.run(
+                ["umbriel", "windows", "--json"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            windows = json.loads(result.stdout)
+            if isinstance(windows, list):
+                COMPOSITOR = "umbriel"
+                return windows
+        except Exception:
+            pass
 
     return []
 
@@ -306,11 +307,21 @@ def flash_and_focus_window(window_id, effect="shrink", pulse_px=50):
 
     if COMPOSITOR == "umbriel":
         try:
-            subprocess.run(
+            result = subprocess.run(
                 ["umbriel", "msg", "window-focus", str(window_id)],
                 capture_output=True,
+                text=True,
                 timeout=2,
             )
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout).strip()
+                log.error(
+                    "umbriel window-focus %s failed (rc=%d): %s",
+                    window_id,
+                    result.returncode,
+                    detail,
+                )
+                return
             log.info("Focused window %s", window_id)
         except Exception as e:
             log.error("umbriel window-focus %s failed: %s", window_id, e)

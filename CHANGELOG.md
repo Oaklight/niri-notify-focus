@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.4] - 2026-12-21
+
+### Fixed
+
+- Replace the blocking `timeout 2 umbriel subscribe windows` probe with the
+  one-shot `umbriel windows --json` snapshot. The subscribe stream never exits,
+  so every window lookup stalled the GLib main loop for two seconds; that
+  delayed notification tracking and broke PID mapping when short-lived
+  senders exited during the wait.
+- Check the exit status of `umbriel msg window-focus` and log the error
+  instead of reporting `Focused window` on failure.
+- Skip the niri probe once Umbriel has been detected.
+
 ## [0.2.3] - 2026-12-02
 
 ### Added

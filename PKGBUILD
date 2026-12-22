@@ -1,7 +1,7 @@
 # Maintainer: Pei Ding <oaklight at gmx dot com>
 pkgname=niri-notify-focus
-pkgver=0.2.3
-pkgrel=2
+pkgver=0.2.4
+pkgrel=1
 pkgdesc="Focus source window on notification click for niri and Umbriel Wayland compositors"
 arch=('any')
 url="https://github.com/Oaklight/niri-notify-focus"
